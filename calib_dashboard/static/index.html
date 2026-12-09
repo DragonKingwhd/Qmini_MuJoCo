@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qmini Sim-to-Real 单屏标定驾驶舱</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- 顶部紧凑工具栏 (~46px) -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-dot" id="sim-dot"></div>
+      <span class="brand-title">Qmini 控制台</span>
+      <div class="page-switcher" id="page-switcher">
+        <button type="button" class="page-btn active" data-page="calib">🔧 初始标定</button>
+        <button type="button" class="page-btn" data-page="deploy">🚀 闭环调试</button>
+      </div>
+      <span class="status-badge" id="sim-status-text">Sim 连接中</span>
+      <span class="status-badge" id="real-status-text">Mock 模拟</span>
+      <span class="status-badge" id="hot-reload-badge" title="后台代码热重启后自动刷新页面">热重载已开启</span>
+    </div>
+
+    <div class="topbar-center">
+      <select id="pi-mode-select" class="hidden" title="真机连接模式">
+        <option value="mock">Mock 模拟</option>
+        <option value="ssh" selected>树莓派实机</option>
+      </select>
+      <input type="text" id="pi-host-input" value="192.168.31.134" class="hidden" />
+      <input type="text" id="pi-user-input" value="pi" class="hidden" />
+      <input type="password" id="pi-pass-input" value="pi" class="hidden" />
+      <button type="button" id="btn-quick-connect-pi" class="btn btn-primary" title="一键连接树莓派实机 (192.168.31.134)">⚡ 连接树莓派</button>
+      <button type="button" id="btn-connect-pi" class="btn btn-secondary hidden">连接</button>
+      <button type="button" id="btn-reset-mock" class="btn btn-secondary" title="切换并重置 Mock 离线模拟">Mock 模拟</button>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" id="btn-save-config" class="btn btn-success">💾 保存标定</button>
+      <button type="button" id="btn-load-config" class="btn btn-secondary">📂 加载</button>
+    </div>
+  </header>
+
+  <!-- 浮动通知条（不占文档流高度，避免挤出滚动条） -->
+  <div id="toast-bar" class="toast-bar hidden"></div>
+
+  <!-- 单屏零滚动左右双栏主体 -->
+  <main class="cockpit-grid">
+    <!-- 左栏 (~59%): 初始标定页 / 闭环调试页 -->
+    <section class="left-pane card">
+      <!-- 页面 1：初始标定 -->
+      <div id="calib-left-content" class="page-left-wrap active">
+        <div class="pane-tabs">
+          <div class="tab-buttons" id="left-tabs">
+            <button type="button" class="tab-btn active" data-tab="joints">11 关节 Sim/Real 对齐表</button>
+            <button type="button" class="tab-btn" data-tab="imu">IMU 姿态校准</button>
+          </div>
+          <div class="imu-summary-pill mono" id="imu-mini-summary" title="真机校准后 RPY">
+            Real RPY: +0.0° / +0.0° / +0.0°
+          </div>
+        </div>
+
+      <!-- Tab 1: 11 关节紧凑对齐表（一屏全显） -->
+      <div class="tab-panel active" id="panel-joints">
+        <div class="joint-table-toolbar" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+          <button type="button" id="btn-align-all-joints" class="btn btn-primary btn-sm" title="将台架上摆好标称站姿的 11 个关节一次性全部对齐到 Sim 标称姿态">⚡ 一键全部对齐到 Sim</button>
+          <button type="button" id="btn-auto-unwrap-revolutions" class="btn btn-secondary btn-sm" title="断电重启后，在保持大概站姿时一键自动解开并吸附电机整圈数(k*2pi)，恢复上次标定精度">🔄 一键整圈吸附恢复</button>
+        </div>
+        <div class="table-scroll">
+          <table class="joint-table" id="joint-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>关节名称</th>
+                <th>串口/ID</th>
+                <th>Sim (rad/°)</th>
+                <th>Real 原始</th>
+                <th>Real 校准</th>
+                <th>偏置 Offset</th>
+                <th>方向</th>
+                <th>偏差</th>
+                <th>状态</th>
+                <th>对齐</th>
+              </tr>
+            </thead>
+            <tbody id="joint-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: IMU 姿态校准面板 -->
+      <div class="tab-panel" id="panel-imu">
+        <div class="imu-panel-head">
+          <div>
+            <h3>IMU 姿态实时对比与偏置校准</h3>
+            <p class="muted-text">开启3D镜像后用手轻歪机身：若3D倾倒方向与实物相反，点对应轴的 +1/-1 翻转即可</p>
+          </div>
+          <div class="imu-head-btns">
+            <button type="button" id="btn-imu-mirror" class="btn btn-secondary" data-enabled="false">🪞 3D 实时镜像真机姿态</button>
+            <button type="button" id="btn-imu-align" class="btn btn-primary">对齐 Sim IMU</button>
+            <button type="button" id="btn-imu-zero" class="btn btn-secondary">IMU 一键归零</button>
+          </div>
+        </div>
+
+        <div class="imu-table-wrap">
+          <table class="imu-table">
+            <thead>
+              <tr>
+                <th>通道</th>
+                <th>Sim (rad / °)</th>
+                <th>Real 原始 (rad)</th>
+                <th>Real 校准 (rad / °)</th>
+                <th>方向</th>
+                <th>偏差 (Sim-Real)</th>
+                <th>偏置微调 (rad)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>横滚 Roll</strong></td>
+                <td class="mono" id="imu-sim-roll">0.000</td>
+                <td class="mono" id="imu-raw-roll">0.000</td>
+                <td class="mono" id="imu-cal-roll">0.000</td>
+                <td><button type="button" class="btn-mini btn-sign imu-sign" id="imu-sign-roll" data-axis="roll">+1</button></td>
+                <td class="mono" id="imu-diff-roll">0.000</td>
+                <td>
+                  <div class="offset-ctrl">
+                    <button type="button" class="btn-mini imu-delta" data-axis="roll" data-delta="-0.01">-0.01</button>
+                    <span class="mono" id="imu-off-roll">0.0000</span>
+                    <button type="button" class="btn-mini imu-delta" data-axis="roll" data-delta="0.01">+0.01</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>俯仰 Pitch</strong></td>
+                <td class="mono" id="imu-sim-pitch">0.000</td>
+                <td class="mono" id="imu-raw-pitch">0.000</td>
+                <td class="mono" id="imu-cal-pitch">0.000</td>
+                <td><button type="button" class="btn-mini btn-sign imu-sign" id="imu-sign-pitch" data-axis="pitch">+1</button></td>
+                <td class="mono" id="imu-diff-pitch">0.000</td>
+                <td>
+                  <div class="offset-ctrl">
+                    <button type="button" class="btn-mini imu-delta" data-axis="pitch" data-delta="-0.01">-0.01</button>
+                    <span class="mono" id="imu-off-pitch">0.0000</span>
+                    <button type="button" class="btn-mini imu-delta" data-axis="pitch" data-delta="0.01">+0.01</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>偏航 Yaw</strong></td>
+                <td class="mono" id="imu-sim-yaw">0.000</td>
+                <td class="mono" id="imu-raw-yaw">0.000</td>
+                <td class="mono" id="imu-cal-yaw">0.000</td>
+                <td><button type="button" class="btn-mini btn-sign imu-sign" id="imu-sign-yaw" data-axis="yaw">+1</button></td>
+                <td class="mono" id="imu-diff-yaw">0.000</td>
+                <td>
+                  <div class="offset-ctrl">
+                    <button type="button" class="btn-mini imu-delta" data-axis="yaw" data-delta="-0.01">-0.01</button>
+                    <span class="mono" id="imu-off-yaw">0.0000</span>
+                    <button type="button" class="btn-mini imu-delta" data-axis="yaw" data-delta="0.01">+0.01</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="imu-gyro-grid">
+          <div class="gyro-item"><span>Sim Gyro (rad/s)</span><strong class="mono" id="imu-sim-gyro">[0, 0, 0]</strong></div>
+          <div class="gyro-item"><span>Real Gyro (rad/s)</span><strong class="mono" id="imu-real-gyro">[0, 0, 0]</strong></div>
+          <div class="gyro-item"><span>Sim Accel (m/s²)</span><strong class="mono" id="imu-sim-accel">[0, 0, 9.81]</strong></div>
+          <div class="gyro-item"><span>Real Accel (g)</span><strong class="mono" id="imu-real-accel">[0, 0, 1.00]</strong></div>
+        </div>
+      </div>
+      </div><!-- /#calib-left-content -->
+
+      <!-- 页面 2：闭环调试控制面板 -->
+      <div id="deploy-left-content" class="page-left-wrap">
+        <div class="deploy-section">
+          <div class="deploy-sec-head">
+            <h3>部署前安全自检</h3>
+            <button type="button" id="btn-deploy-sync-pi" class="btn btn-primary">📤 同步脚本与标定到树莓派</button>
+          </div>
+          <div class="safety-grid">
+            <div class="safety-card">
+              <span class="safety-lbl">IMU 倾角门禁 (&lt;15°)</span>
+              <div class="safety-val-row">
+                <span class="badge badge-neutral" id="dep-imu-gate-badge">检测中</span>
+                <span class="mono" id="dep-imu-tilt">0.0°</span>
+              </div>
+            </div>
+            <div class="safety-card">
+              <span class="safety-lbl">树莓派连接状态</span>
+              <div class="safety-val-row">
+                <span class="badge badge-neutral" id="dep-pi-badge">Mock 模式</span>
+                <span class="mono" id="dep-pi-host">-</span>
+              </div>
+            </div>
+            <div class="safety-card">
+              <span class="safety-lbl">闭环运行状态</span>
+              <div class="safety-val-row">
+                <span class="badge badge-neutral" id="dep-run-badge">待机</span>
+                <span class="mono" id="dep-mode-txt">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="deploy-section">
+          <h3>闭环控制目标与动作模式</h3>
+          <div class="deploy-ctrl-grid">
+            <div class="cfg-group">
+              <span class="cfg-label">控制目标</span>
+              <div class="segmented-sm" id="deploy-target-seg">
+                <button type="button" class="seg-btn active" data-target="sim" data-dry="false">仅 Sim 地面演练</button>
+                <button type="button" class="seg-btn" data-target="real" data-dry="true">真机只读巡检</button>
+                <button type="button" class="seg-btn" data-target="real" data-dry="false">真机闭环(1.5s软启)</button>
+                <button type="button" class="seg-btn" data-target="sync" data-dry="false">Sim+Real 同步</button>
+              </div>
+            </div>
+            <div class="cfg-group">
+              <span class="cfg-label">动作模式</span>
+              <div class="segmented-sm" id="deploy-mode-seg">
+                <button type="button" class="seg-btn active" data-mode="stand">站立自平衡 (stand)</button>
+                <button type="button" class="seg-btn" data-mode="squat">动态深蹲 (squat)</button>
+                <button type="button" class="seg-btn" data-mode="walk">步态行走 (walk)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="deploy-sliders">
+            <div class="dep-slider-item">
+              <div class="dep-slider-head">
+                <span>机身高度 H</span>
+                <strong class="mono" id="dep-h-val">0.454 m</strong>
+              </div>
+              <input type="range" id="dep-h-slider" min="0.36" max="0.46" step="0.002" value="0.454" />
+            </div>
+            <div class="dep-slider-item">
+              <div class="dep-slider-head">
+                <span>前进速度 Vx</span>
+                <strong class="mono" id="dep-vx-val">+0.00 m/s</strong>
+              </div>
+              <input type="range" id="dep-vx-slider" min="-0.08" max="0.20" step="0.01" value="0.00" />
+            </div>
+            <div class="dep-slider-item">
+              <div class="dep-slider-head">
+                <span>转向角速度 Vyaw</span>
+                <strong class="mono" id="dep-vyaw-val">+0.00 rad/s</strong>
+              </div>
+              <input type="range" id="dep-vyaw-slider" min="-0.45" max="0.45" step="0.02" value="0.00" />
+            </div>
+            <div class="dep-slider-item hidden" id="squat-auto-box">
+              <div class="dep-slider-head">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                  <input type="checkbox" id="chk-auto-squat" />
+                  <span>自动往复蹲起 · 周期</span>
+                </label>
+                <strong class="mono" id="dep-squat-period-val">5.0 s</strong>
+              </div>
+              <input type="range" id="dep-squat-period" min="2.5" max="8.0" step="0.5" value="5.0" />
+            </div>
+          </div>
+
+          <div class="deploy-action-row">
+            <button type="button" id="btn-deploy-start" class="btn-dep btn-dep-start">▶ 启动闭环控制</button>
+            <button type="button" id="btn-deploy-stop" class="btn-dep btn-dep-stop">⏹ 安全停机 (BRAKE)</button>
+            <button type="button" id="btn-reset-stand" class="btn-dep" style="background:#0284c7;color:#fff;">🔄 一键默认站姿</button>
+            <button type="button" id="btn-deploy-push" class="btn-dep btn-dep-push">⚡ 10N 抗扰冲击 (Sim)</button>
+          </div>
+        </div>
+
+        <div class="deploy-section deploy-status-section">
+          <div class="soft-start-row">
+            <span>1.5s 软启进度</span>
+            <div class="progress-track">
+              <div class="progress-fill" id="dep-soft-bar" style="width: 0%;"></div>
+            </div>
+            <strong class="mono" id="dep-soft-pct">0%</strong>
+          </div>
+          <div class="dep-telemetry-row mono">
+            <span>Sim 倾角: <strong id="dep-sim-tilt">0.0°</strong></span>
+            <span>Real 倾角: <strong id="dep-real-tilt-2">0.0°</strong></span>
+            <span>当前指令: <strong id="dep-cmd-echo">stand | H=0.454</strong></span>
+          </div>
+          <div class="dep-error-bar" id="dep-error-bar">
+            就绪：请先确认 IMU 已归零（倾角 &lt; 15°），再选择目标启动闭环控制。
+          </div>
+        </div>
+      </div><!-- /#deploy-left-content -->
+    </section>
+
+    <!-- 右栏 (~44%): 上半 Sim 3D 高亮视口 + 下半 Joint Jogger -->
+    <section class="right-pane">
+      <!-- 右上 (~54%): Sim 3D 高亮可视化视口 -->
+      <div class="card viewport-card">
+        <div class="viewport-header">
+          <div class="viewport-title">
+            <span>MuJoCo 3D 实时高亮</span>
+            <span class="highlight-pill" id="viewport-highlight-badge">高亮: 未选择</span>
+          </div>
+          <div class="viewport-controls">
+            <div class="segmented-sm" id="camera-presets">
+              <button type="button" class="seg-btn active" data-preset="iso">斜45°</button>
+              <button type="button" class="seg-btn" data-preset="front">正面</button>
+              <button type="button" class="seg-btn" data-preset="side">侧面</button>
+            </div>
+            <label class="chk-label" title="约 8Hz 自动刷新画面">
+              <input type="checkbox" id="chk-auto-frame" checked />
+              实时
+            </label>
+          </div>
+        </div>
+
+        <div class="sim-viewport" id="sim-viewport">
+          <img id="sim-frame-img" src="/api/sim_frame" alt="MuJoCo 3D 高亮视图" draggable="false" />
+          <div id="sim-frame-fallback" class="sim-fallback hidden">
+            离线渲染不可用 (Headless GL 未启用)
+          </div>
+          <div class="viewport-hud mono" id="viewport-hud">
+            <div id="hud-cam-vals">方位: +45° · 俯仰: -18° · 视距: 1.25m</div>
+            <div class="hud-hint">左键拖拽旋转 · 滚轮缩放 · 右键平移 · 双击复位</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右下 (~46%): 初始标定模式下为 Joint Jogger，闭环调试模式下为闭环状态速览 -->
+      <div class="card jogger-card" id="jogger-card">
+        <div class="jog-top-row">
+          <div>
+            <div class="jog-title" id="jog-joint-name">未选择关节</div>
+            <div class="jog-meta mono" id="jog-joint-meta">串口: - | ID: - | 限位: [-]</div>
+          </div>
+          <div class="jog-readout mono">
+            <div>Sim: <strong id="jog-sim-q">+0.000</strong></div>
+            <div>Real: <strong id="jog-real-q">+0.000</strong></div>
+          </div>
+        </div>
+
+        <div class="jog-config-row">
+          <div class="cfg-group">
+            <span class="cfg-label">控制目标</span>
+            <div class="segmented-sm" id="target-segmented">
+              <button type="button" class="seg-btn" data-target="sim">仅 Sim</button>
+              <button type="button" class="seg-btn" data-target="real">仅 Real</button>
+              <button type="button" class="seg-btn active" data-target="sync">Sim+Real 同步</button>
+            </div>
+          </div>
+          <div class="cfg-group">
+            <span class="cfg-label">步进</span>
+            <div class="segmented-sm" id="step-segmented">
+              <button type="button" class="seg-btn active" data-step="0.05">0.05</button>
+              <button type="button" class="seg-btn" data-step="0.10">0.10</button>
+              <button type="button" class="seg-btn" data-step="0.087266">5°</button>
+            </div>
+          </div>
+          <div class="cfg-group kp-group">
+            <span class="cfg-label">安全刚度</span>
+            <span class="auto-kp-pill" title="后端根据关节负载自动匹配安全刚度">自动匹配</span>
+          </div>
+        </div>
+
+        <div class="jog-btn-row">
+          <button type="button" id="btn-jog-rev" class="btn-jog btn-rev">◀ 反转 (-)</button>
+          <button type="button" id="btn-jog-nominal" class="btn-jog btn-nom">⟳ 回标称</button>
+          <button type="button" id="btn-jog-zero" class="btn-jog btn-zero">0° 归零</button>
+          <button type="button" id="btn-jog-fwd" class="btn-jog btn-fwd">正转 (+) ▶</button>
+        </div>
+
+        <div class="jog-slider-row">
+          <span class="mono limit-lbl" id="jog-min-label">-1.50</span>
+          <input type="range" id="jog-angle-slider" min="-1.5" max="1.5" step="0.01" value="0.0" />
+          <span class="mono limit-lbl" id="jog-max-label">+1.50</span>
+          <span class="mono slider-val" id="jog-slider-val">+0.000 (+0.0°)</span>
+        </div>
+
+        <div class="dir-verify-box" id="dir-verify-box">
+          <div class="dir-verify-left">
+            <span class="badge badge-neutral" id="dir-verify-badge">待测试</span>
+            <span id="dir-verify-msg">点击【正转】或【反转】核验 Sim 与 Real 是否同向</span>
+          </div>
+          <span class="mono dir-deltas" id="dir-verify-deltas">ΔSim: - | ΔReal: -</span>
+        </div>
+      </div>
+
+      <div class="card deploy-right-card hidden" id="deploy-right-card">
+        <div class="dep-right-head">
+          <h3>闭环调试实时监控</h3>
+          <div class="dep-quick-btns">
+            <button type="button" class="btn-mini" id="btn-dep-zero-vel">速度归零 (Vx=0)</button>
+            <button type="button" class="btn-mini" id="btn-dep-std-h">标称高度 (0.454m)</button>
+          </div>
+        </div>
+        <div class="dep-right-grid mono">
+          <div class="dep-stat-box"><span>运行状态</span><strong id="dr-status">待机</strong></div>
+          <div class="dep-stat-box"><span>控制模式</span><strong id="dr-mode">stand</strong></div>
+          <div class="dep-stat-box"><span>Sim 机身倾角</span><strong id="dr-sim-tilt">0.0°</strong></div>
+          <div class="dep-stat-box"><span>Real IMU 倾角</span><strong id="dr-imu-tilt">0.0°</strong></div>
+          <div class="dep-stat-box"><span>软启斜坡</span><strong id="dr-alpha">0%</strong></div>
+          <div class="dep-stat-box"><span>目标速度/高度</span><strong id="dr-cmd">H=0.454 Vx=0.00</strong></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

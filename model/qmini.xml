@@ -1,0 +1,212 @@
+<mujoco model="qmini">
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+
+  <option timestep="0.002" iterations="50" solver="PGS" gravity="0 0 -9.81"/>
+
+  <default>
+    <!-- Joint dynamics: Armature reflects GO-M8010-6 motor inertia with 6.33:1 gearbox (~0.01 kg*m^2) -->
+    <joint armature="0.01" damping="0.5" frictionloss="0.1"/>
+    <default class="visual">
+      <geom type="mesh" contype="0" conaffinity="0" group="1" density="0" material="robot_dark"/>
+    </default>
+    <default class="collision">
+      <geom type="mesh" contype="1" conaffinity="1" group="3" density="0"/>
+    </default>
+    <default class="foot_contact">
+      <!-- 4 sole contact spheres per foot forming rectangular stable support polygon -->
+      <geom type="sphere" size="0.010" contype="1" conaffinity="1" group="0" priority="1" friction="1.4 0.02 0.01" solref="0.006 1" solimp="0.95 0.99 0.001"/>
+    </default>
+    <default class="actuator_8010">
+      <!-- Unitree GO-M8010-6: Peak torque 23.7 Nm, ratio 1:6.33, rated max speed 30 rad/s (~286 rpm) -->
+      <motor ctrlrange="-23.7 23.7" forcerange="-23.7 23.7"/>
+    </default>
+  </default>
+
+  <asset>
+    <!-- Visual materials -->
+    <material name="robot_dark" rgba="0.22 0.24 0.26 1.0" specular="0.3" roughness="0.6"/>
+    <material name="robot_light" rgba="0.82 0.83 0.85 1.0" specular="0.4" roughness="0.4"/>
+    <material name="robot_accent" rgba="0.95 0.35 0.1 1.0" specular="0.5" roughness="0.3"/>
+
+    <!-- Official Unitree Qmini STL Meshes -->
+    <mesh name="base_link" file="base_link.STL"/>
+    <mesh name="LL_hip_yaw" file="LL_hip_yaw.STL"/>
+    <mesh name="LL_hip_roll" file="LL_hip_roll.STL"/>
+    <mesh name="LL_hip_pitch" file="LL_hip_pitch.STL"/>
+    <mesh name="LL_knee" file="LL_knee.STL"/>
+    <mesh name="LL_ankle" file="LL_ankle.STL"/>
+    <mesh name="RL_hip_yaw" file="RL_hip_yaw.STL"/>
+    <mesh name="RL_hip_roll" file="RL_hip_roll.STL"/>
+    <mesh name="RL_hip_pitch" file="RL_hip_pitch.STL"/>
+    <mesh name="RL_knee" file="RL_knee.STL"/>
+    <mesh name="RL_ankle" file="RL_ankle.STL"/>
+  </asset>
+
+  <worldbody>
+    <body name="base_link" pos="0 0 0.454">
+      <freejoint name="root"/>
+      <!-- Mass properties from official Unitree Qmini URDF (total robot mass ~11.35 kg) -->
+      <inertial pos="-0.014456 5.6e-05 -0.041502" mass="4.7754" fullinertia="0.026652 0.04973 0.049037 -6e-06 -0.006659 -9e-06"/>
+      <geom class="visual" mesh="base_link" material="robot_dark"/>
+      <geom class="collision" mesh="base_link"/>
+      
+      <!-- Torso IMU sensor site (mounting location on chassis) -->
+      <site name="imu" pos="0.033 0 0.015" size="0.01" rgba="1 0 0 1"/>
+
+      <!-- ==================== LEFT LEG (5 DOFs) ==================== -->
+      <!-- Joint 1: Left Hip Yaw (TTY: /dev/ttyUSB0, Motor ID: 1) -->
+      <body name="LL_hip_yaw" pos="0 0.055 0">
+        <inertial pos="0.001558 0.000796 -0.10656" mass="0.73407" fullinertia="0.001096 0.000691 0.000544 1e-06 7e-06 4e-06"/>
+        <joint name="LL_hip_yaw" axis="0 0 1" range="-0.349 0.525"/>
+        <geom class="visual" mesh="LL_hip_yaw" material="robot_dark"/>
+
+        <!-- Joint 2: Left Hip Roll (TTY: /dev/ttyUSB1, Motor ID: 1) -->
+        <body name="LL_hip_roll" pos="0 0.054 -0.1073">
+          <inertial pos="0.028723 -0.018625 1.5e-05" mass="0.072409" fullinertia="0.000148 5.7e-05 0.000112 1.6e-05 0 0"/>
+          <joint name="LL_hip_roll" axis="1 0 0" range="-0.275 0.698"/>
+          <geom class="visual" mesh="LL_hip_roll" material="robot_light"/>
+
+          <!-- Joint 3: Left Hip Pitch (TTY: /dev/ttyUSB3, Motor ID: 0) -->
+          <body name="LL_hip_pitch" pos="0.0165 0.028 0">
+            <inertial pos="-0.040715 0.019181 -0.04067" mass="1.4071" fullinertia="0.003407 0.006531 0.00343 -6e-06 -0.002303 -4e-06"/>
+            <joint name="LL_hip_pitch" axis="0 1 0" range="-0.61 1.483"/>
+            <geom class="visual" mesh="LL_hip_pitch" material="robot_dark"/>
+            <geom class="collision" mesh="LL_hip_pitch"/>
+
+            <!-- Joint 4: Left Knee (TTY: /dev/ttyUSB3, Motor ID: 1) -->
+            <body name="LL_knee" pos="-0.081317 -0.0003 -0.081317">
+              <inertial pos="0.048081 0.002331 -0.13228" mass="0.76749" fullinertia="0.001333 0.001852 0.000662 -2.6e-05 0.000282 7e-05"/>
+              <joint name="LL_knee" axis="0 1 0" range="-1.117 1.047"/>
+              <geom class="visual" mesh="LL_knee" material="robot_dark"/>
+              <geom class="collision" mesh="LL_knee"/>
+
+              <!-- Joint 5: Left Ankle (TTY: /dev/ttyUSB3, Motor ID: 2) -->
+              <body name="LL_ankle" pos="0.053013 0.0228 -0.14565">
+                <inertial pos="0.013735 -0.006344 -0.045775" mass="0.2038" fullinertia="0.000225 0.000653 0.000505 1.1e-05 0 -4e-05"/>
+                <joint name="LL_ankle" axis="0 1 0" range="-1.396 1.221"/>
+                <geom class="visual" mesh="LL_ankle" material="robot_light"/>
+                <geom class="collision" mesh="LL_ankle" contype="0" conaffinity="0"/>
+
+                <!-- Rectangular 4-point foot sole contact patch (width 3cm, length 5cm) -->
+                <geom class="foot_contact" name="LL_toe_out" pos="0.025 -0.025 -0.080"/>
+                <geom class="foot_contact" name="LL_toe_in" pos="0.025 0.005 -0.080"/>
+                <geom class="foot_contact" name="LL_heel_out" pos="-0.025 -0.025 -0.080"/>
+                <geom class="foot_contact" name="LL_heel_in" pos="-0.025 0.005 -0.080"/>
+                <site name="left_foot" pos="0.0 -0.010 -0.090" size="0.01" rgba="0 0 1 1"/>
+                <site name="left_toe" pos="0.025 -0.010 -0.080" size="0.005" rgba="1 0 0 1"/>
+                <site name="left_heel" pos="-0.025 -0.010 -0.080" size="0.005" rgba="1 0 0 1"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== RIGHT LEG (5 DOFs) ==================== -->
+      <!-- Joint 6: Right Hip Yaw (TTY: /dev/ttyUSB0, Motor ID: 2) -->
+      <body name="RL_hip_yaw" pos="0 -0.055 0">
+        <inertial pos="0.001558 -0.000796 -0.10656" mass="0.73407" fullinertia="0.001096 0.000691 0.000544 -1e-06 7e-06 -4e-06"/>
+        <joint name="RL_hip_yaw" axis="0 0 1" range="-0.525 0.349"/>
+        <geom class="visual" mesh="RL_hip_yaw" material="robot_dark"/>
+
+        <!-- Joint 7: Right Hip Roll (TTY: /dev/ttyUSB1, Motor ID: 0) -->
+        <body name="RL_hip_roll" pos="0 -0.054 -0.1073">
+          <inertial pos="0.028723 0.018625 1.5e-05" mass="0.072409" fullinertia="0.000148 5.7e-05 0.000112 -1.6e-05 0 0"/>
+          <joint name="RL_hip_roll" axis="1 0 0" range="-0.698 0.275"/>
+          <geom class="visual" mesh="RL_hip_roll" material="robot_light"/>
+
+          <!-- Joint 8: Right Hip Pitch (TTY: /dev/ttyUSB2, Motor ID: 0) -->
+          <body name="RL_hip_pitch" pos="0.0165 -0.028 0">
+            <inertial pos="-0.040715 -0.019181 -0.04067" mass="1.4071" fullinertia="0.003407 0.006531 0.00343 6e-06 -0.002303 4e-06"/>
+            <joint name="RL_hip_pitch" axis="0 1 0" range="-0.61 1.483"/>
+            <geom class="visual" mesh="RL_hip_pitch" material="robot_dark"/>
+            <geom class="collision" mesh="RL_hip_pitch"/>
+
+            <!-- Joint 9: Right Knee (TTY: /dev/ttyUSB2, Motor ID: 1) -->
+            <body name="RL_knee" pos="-0.081317 0.0003 -0.081317">
+              <inertial pos="0.048081 -0.002331 -0.13228" mass="0.76749" fullinertia="0.001333 0.001852 0.000662 2.6e-05 0.000282 -7e-05"/>
+              <joint name="RL_knee" axis="0 1 0" range="-1.117 1.047"/>
+              <geom class="visual" mesh="RL_knee" material="robot_dark"/>
+              <geom class="collision" mesh="RL_knee"/>
+
+              <!-- Joint 10: Right Ankle (TTY: /dev/ttyUSB2, Motor ID: 2) -->
+              <body name="RL_ankle" pos="0.053013 -0.0228 -0.14565">
+                <inertial pos="0.013735 0.006344 -0.045775" mass="0.2038" fullinertia="0.000225 0.000653 0.000505 -1.1e-05 0 4e-05"/>
+                <joint name="RL_ankle" axis="0 1 0" range="-1.396 1.221"/>
+                <geom class="visual" mesh="RL_ankle" material="robot_light"/>
+                <geom class="collision" mesh="RL_ankle" contype="0" conaffinity="0"/>
+
+                <!-- Rectangular 4-point foot sole contact patch (width 3cm, length 5cm) -->
+                <geom class="foot_contact" name="RL_toe_out" pos="0.025 0.025 -0.080"/>
+                <geom class="foot_contact" name="RL_toe_in" pos="0.025 -0.005 -0.080"/>
+                <geom class="foot_contact" name="RL_heel_out" pos="-0.025 0.025 -0.080"/>
+                <geom class="foot_contact" name="RL_heel_in" pos="-0.025 -0.005 -0.080"/>
+                <site name="right_foot" pos="0.0 0.010 -0.090" size="0.01" rgba="0 0 1 1"/>
+                <site name="right_toe" pos="0.025 0.010 -0.080" size="0.005" rgba="1 0 0 1"/>
+                <site name="right_heel" pos="-0.025 0.010 -0.080" size="0.005" rgba="1 0 0 1"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== HEAD / EXPANSION (1 DOF) ==================== -->
+      <!-- Joint 11: Head Yaw (TTY: /dev/ttyUSB0, Motor ID: 0) -->
+      <body name="head" pos="0.01 0 0.095">
+        <inertial pos="0 0 0.03" mass="0.2" diaginertia="0.0001 0.0001 0.0001"/>
+        <joint name="head_yaw" axis="0 0 1" range="-1.57 1.57"/>
+        <geom type="cylinder" size="0.035 0.02" pos="0 0 0.02" class="visual" material="robot_accent"/>
+        <geom type="box" size="0.032 0.008 0.010" pos="0.032 0 0.02" class="visual" material="robot_light"/>
+        <site name="head_site" pos="0 0 0.04" size="0.008" rgba="0 1 0 1"/>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <!-- 10 Locomotion Actuators (GO-M8010-6: Peak Torque 23.7 Nm) -->
+    <!-- Left Leg Actuators (Indices 0..4) -->
+    <motor name="LL_hip_yaw" joint="LL_hip_yaw" class="actuator_8010"/>
+    <motor name="LL_hip_roll" joint="LL_hip_roll" class="actuator_8010"/>
+    <motor name="LL_hip_pitch" joint="LL_hip_pitch" class="actuator_8010"/>
+    <motor name="LL_knee" joint="LL_knee" class="actuator_8010"/>
+    <motor name="LL_ankle" joint="LL_ankle" class="actuator_8010"/>
+
+    <!-- Right Leg Actuators (Indices 5..9) -->
+    <motor name="RL_hip_yaw" joint="RL_hip_yaw" class="actuator_8010"/>
+    <motor name="RL_hip_roll" joint="RL_hip_roll" class="actuator_8010"/>
+    <motor name="RL_hip_pitch" joint="RL_hip_pitch" class="actuator_8010"/>
+    <motor name="RL_knee" joint="RL_knee" class="actuator_8010"/>
+    <motor name="RL_ankle" joint="RL_ankle" class="actuator_8010"/>
+
+    <!-- Head Actuator (Index 10) -->
+    <motor name="head_yaw" joint="head_yaw" class="actuator_8010"/>
+  </actuator>
+
+  <sensor>
+    <!-- IMU Sensors on Torso -->
+    <accelerometer name="imu_acc" site="imu"/>
+    <gyro name="imu_gyro" site="imu"/>
+    <framepos name="base_pos" objtype="site" objname="imu"/>
+    <framequat name="base_quat" objtype="site" objname="imu"/>
+
+    <!-- Foot Ground Contact Sensors -->
+    <touch name="left_toe_touch" site="left_toe"/>
+    <touch name="left_heel_touch" site="left_heel"/>
+    <touch name="right_toe_touch" site="right_toe"/>
+    <touch name="right_heel_touch" site="right_heel"/>
+  </sensor>
+
+  <keyframe>
+    <!-- Nominal Standing Pose (bent knee pose, feet flat at ground level z=0) -->
+    <!-- qpos order: root [x y z qw qx qy qz], LL_joints [yaw roll pitch knee ankle], RL_joints [yaw roll pitch knee ankle], head_yaw -->
+    <key name="stand"
+         qpos="0 0 0.454 1 0 0 0
+               0.0 0.0 -0.30 0.60 -0.30
+               0.0 0.0 -0.30 0.60 -0.30
+               0.0"/>
+    <key name="home"
+         qpos="0 0 0.425 1 0 0 0
+               0.0 0.0 0.0 0.0 0.0
+               0.0 0.0 0.0 0.0 0.0
+               0.0"/>
+  </keyframe>
+</mujoco>
