@@ -764,7 +764,7 @@
     async function connectPi(modeOverride = null) {
       if (modeOverride) {
         $("pi-mode-select").value = modeOverride;
-        if (!$("pi-host-input").value.trim()) $("pi-host-input").value = "192.168.31.134";
+        if (!$("pi-host-input").value.trim()) $("pi-host-input").value = "raspberrypi.local";
         if (!$("pi-user-input").value.trim()) $("pi-user-input").value = "pi";
         if (!$("pi-pass-input").value) $("pi-pass-input").value = "pi";
       }
